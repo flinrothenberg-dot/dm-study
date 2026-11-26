@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="龙石书屋精读" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>龙石书屋 · 私密学习站</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-theme="light">
+  <div id="vaultLockScreen" class="vault-lock-screen">
+    <form id="vaultUnlockForm" class="vault-lock-card">
+      <div class="vault-icon">🐉</div>
+      <h1 style="margin:0 0 6px;font-size:21px;">龙石书屋 · 家庭私密学习站</h1>
+      <p style="margin:0 0 18px;font-size:13.5px;color:var(--muted);">
+        本站全部图文与语音均经 AES-256 加密保存，请输入家庭密码解锁进入。
+      </p>
+      <input
+        id="vaultPassInput"
+        class="vault-input"
+        type="password"
+        autocomplete="current-password"
+        placeholder="请输入访问密码"
+        required
+      />
+      <div id="vaultErrorMsg" class="vault-error hidden"></div>
+      <label class="vault-remember">
+        <input type="checkbox" id="vaultRememberChk" checked />
+        <span>记住本机设备，下次打开免再输入</span>
+      </label>
+      <button id="vaultUnlockBtn" type="submit" class="pill-btn primary" style="width:100%;justify-content:center;font-size:15px;min-height:46px;">
+        🔓 解锁进入精读馆
+      </button>
+    </form>
+  </div>
+  <div id="appRoot"></div>
+  <script src="boot.js"></script>
+</body>
+</html>

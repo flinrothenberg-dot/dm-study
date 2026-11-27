@@ -128,7 +128,7 @@ button {
   flex: 1;
 }
 
-.brand-row > div {
+.brand-row > div:not(.brand-icon) {
   min-width: 0;
   flex: 1;
 }

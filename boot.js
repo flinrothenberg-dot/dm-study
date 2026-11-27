@@ -15,9 +15,12 @@
   }
 
   function bytesToB64(bytes) {
-    let s = "";
-    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-    return btoa(s);
+    const CHUNK = 0x8000;
+    let parts = [];
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK)));
+    }
+    return btoa(parts.join(""));
   }
 
   async function deriveAesKeyFromPassword(password, saltBytes, iter) {
@@ -32,16 +35,30 @@
     );
   }
 
+  async function fetchWithRetry(url, retries) {
+    let lastErr;
+    for (let i = 0; i <= retries; i++) {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        return await resp.arrayBuffer();
+      } catch (err) {
+        lastErr = err;
+        if (i < retries) await new Promise(r => setTimeout(r, 400 * (i + 1)));
+      }
+    }
+    throw lastErr;
+  }
+
   async function decryptBinary(url, key) {
-    const resp = await fetch(url);
-    if (!resp.ok) throw new Error("HTTP " + resp.status);
-    const buf = new Uint8Array(await resp.arrayBuffer());
+    const raw = await fetchWithRetry(url, 2);
+    const buf = new Uint8Array(raw);
     const iv = buf.slice(0, 12);
     const ct = buf.slice(12);
     return await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
   }
 
-  function unpackArchive(buf, mime) {
+  function unpackArchive(buf, mime, useDataUrl) {
     const view = new DataView(buf);
     const u8 = new Uint8Array(buf);
     const dec = new TextDecoder("utf-8");
@@ -57,7 +74,11 @@
       offset += 4;
       const slice = u8.slice(offset, offset + dataLen);
       offset += dataLen;
-      ASSET_URLS[name] = URL.createObjectURL(new Blob([slice], { type: mime }));
+      if (useDataUrl) {
+        ASSET_URLS[name] = "data:" + mime + ";base64," + bytesToB64(slice);
+      } else {
+        ASSET_URLS[name] = URL.createObjectURL(new Blob([slice], { type: mime }));
+      }
     }
   }
 
@@ -75,10 +96,14 @@
         return url;
       }
       if (meta.pack) {
+        const isImg = meta.mime.indexOf("image/") === 0;
         if (!CACHE_BINS[meta.pack]) {
-          CACHE_BINS[meta.pack] = decryptBinary(meta.pack, activeKey).then(buf => {
-            unpackArchive(buf, meta.mime);
-          });
+          CACHE_BINS[meta.pack] = decryptBinary(meta.pack, activeKey)
+            .then(buf => unpackArchive(buf, meta.mime, isImg))
+            .catch(err => {
+              delete CACHE_BINS[meta.pack];
+              throw err;
+            });
         }
         await CACHE_BINS[meta.pack];
         return ASSET_URLS[relPath] || "";
@@ -94,31 +119,16 @@
     }
   }
 
-  function startBackgroundPreload() {
-    if (!manifestData || !activeKey) return;
-    // Prioritize all 6 HD illustrations and Chapter 1 audio first, then mindmap + word audio packs
-    const priority = [
-      "assets/hd/mindmap_hero.jpg",
-      "assets/hd/ch1.jpg",
-      "assets/hd/ch2.jpg",
-      "assets/hd/ch3.jpg",
-      "assets/hd/ch4.jpg",
-      "assets/hd/ch5.jpg",
-      "audio/ch1.mp3"
-    ];
-    Promise.all(priority.map(r => ensureAsset(r).catch(() => {}))).then(() => {
-      ensureAsset("audio/mindmap/q1.mp3").catch(() => {});
-      ["audio/words/a.mp3", "audio/words/e.mp3", "audio/words/m.mp3", "audio/words/s.mp3"].forEach((probe, idx) => {
-        // Warm word packs lazily without blocking UI
-        const sample = Object.keys(manifestData.assets).find(k => manifestData.assets[k].pack === "enc/words_" + idx + ".enc");
-        if (sample) setTimeout(() => ensureAsset(sample).catch(() => {}), 300 + idx * 250);
-      });
-    });
-  }
-
   async function launchWithKey(key) {
     activeKey = key;
-    const plainBuf = await decryptBinary("enc/app_bundle.enc", key);
+    // Fetch & decrypt app code + compact 6-image HD pack (~650 KB) in parallel BEFORE painting UI!
+    const [plainBuf, imgBuf] = await Promise.all([
+      decryptBinary("enc/app_bundle.enc?v2", key),
+      decryptBinary("enc/hd_images.enc?v2", key)
+    ]);
+    unpackArchive(imgBuf, "image/jpeg", true);
+    CACHE_BINS["enc/hd_images.enc?v2"] = Promise.resolve();
+
     const payload = JSON.parse(new TextDecoder("utf-8").decode(plainBuf));
 
     window.__DM_IS_ENCRYPTED_STATIC = true;
@@ -135,20 +145,21 @@
     const root = document.getElementById("appRoot");
     root.innerHTML = payload.shellHtml;
 
-    // Warm HD images immediately before running app scripts
-    startBackgroundPreload();
+    // Immediately replace static shell placeholder imgs with decrypted Data URLs BEFORE app.js paints
+    root.querySelectorAll("img[data-enc-src]").forEach(img => {
+      const rel = img.getAttribute("data-enc-src");
+      if (rel && ASSET_URLS[rel]) img.src = ASSET_URLS[rel];
+    });
 
-    // Execute decrypted scripts sequentially in global scope
     for (const sc of payload.scripts) {
       (0, eval)(sc.code);
     }
   }
 
   async function bootstrap() {
-    const resp = await fetch("enc/manifest.json");
+    const resp = await fetch("enc/manifest.json?v2");
     manifestData = await resp.json();
 
-    // Try auto-unlock from remembered device key
     try {
       const saved = localStorage.getItem(KEY_STORAGE);
       if (saved) {
@@ -173,7 +184,7 @@
       if (!pw) return;
       errEl.classList.add("hidden");
       btn.disabled = true;
-      btn.textContent = "⏳ 正在校验并解密精读馆...";
+      btn.textContent = "⏳ 正在解密绘本与高清插画...";
       try {
         const key = await deriveAesKeyFromPassword(pw, b64ToBytes(manifestData.salt), manifestData.iter);
         await launchWithKey(key);
@@ -194,7 +205,7 @@
   bootstrap().catch(err => {
     const errEl = document.getElementById("vaultErrorMsg");
     if (errEl) {
-      errEl.textContent = "加载加密资源失败，请刷新重试。";
+      errEl.textContent = "网络波动导致加载失败，请刷新重试。";
       errEl.classList.remove("hidden");
     }
     console.error(err);

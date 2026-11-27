@@ -125,6 +125,12 @@ button {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex: 1;
+}
+
+.brand-row > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .brand-icon {
@@ -1283,12 +1289,50 @@ body[data-theme="night"] .mm-footer-banner {
 }
 
 /* Responsive Adjustments */
-@media (max-width: 680px) {
+@media (max-width: 720px) {
+  .top-nav {
+    padding: max(8px, env(safe-area-inset-top)) 12px 10px;
+  }
+  .top-nav-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .nav-actions {
+    width: 100%;
+    gap: 6px;
+    justify-content: flex-start;
+  }
+  .nav-actions .pill-btn {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
   .hero-card {
     grid-template-columns: 1fr;
+    padding: 15px;
+    gap: 14px;
+  }
+  .hero-cover {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+  }
+  .scene-banner-img-wrap {
+    height: 200px;
   }
   .story-paper {
     padding: 16px 14px 22px;
+  }
+  .reader-header-inner {
+    padding: 8px 10px;
+  }
+  .dock-btn {
+    min-width: 56px;
+    font-size: 10.5px;
+  }
+  .dock-action-btn {
+    min-width: 52px;
+    font-size: 10.5px;
   }
 }
 

@@ -123,11 +123,11 @@
     activeKey = key;
     // Fetch & decrypt app code + compact 6-image HD pack (~650 KB) in parallel BEFORE painting UI!
     const [plainBuf, imgBuf] = await Promise.all([
-      decryptBinary("enc/app_bundle.enc?v3", key),
-      decryptBinary("enc/hd_images.enc?v3", key)
+      decryptBinary("enc/app_bundle.enc?v4", key),
+      decryptBinary("enc/hd_images.enc?v4", key)
     ]);
     unpackArchive(imgBuf, "image/jpeg", true);
-    CACHE_BINS["enc/hd_images.enc?v3"] = Promise.resolve();
+    CACHE_BINS["enc/hd_images.enc?v4"] = Promise.resolve();
 
     const payload = JSON.parse(new TextDecoder("utf-8").decode(plainBuf));
 
@@ -157,7 +157,7 @@
   }
 
   async function bootstrap() {
-    const resp = await fetch("enc/manifest.json?v3");
+    const resp = await fetch("enc/manifest.json?v4");
     manifestData = await resp.json();
 
     try {

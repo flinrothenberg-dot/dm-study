@@ -157,20 +157,7 @@
   }
 
   async function bootstrap() {
-    const resp = await fetch("enc/manifest.json?v4");
-    manifestData = await resp.json();
-
-    try {
-      const saved = localStorage.getItem(KEY_STORAGE);
-      if (saved) {
-        const raw = b64ToBytes(saved);
-        const imported = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, true, ["decrypt"]);
-        await launchWithKey(imported);
-        return;
-      }
-    } catch {
-      try { localStorage.removeItem(KEY_STORAGE); } catch {}
-    }
+    const manifestPromise = fetch("enc/manifest.json?v4").then(r => r.json()).then(m => { manifestData = m; return m; });
 
     const form = document.getElementById("vaultUnlockForm");
     const input = document.getElementById("vaultPassInput");
@@ -186,7 +173,8 @@
       btn.disabled = true;
       btn.textContent = "⏳ 正在解密绘本与高清插画...";
       try {
-        const key = await deriveAesKeyFromPassword(pw, b64ToBytes(manifestData.salt), manifestData.iter);
+        const man = manifestData || await manifestPromise;
+        const key = await deriveAesKeyFromPassword(pw, b64ToBytes(man.salt), man.iter);
         await launchWithKey(key);
         if (rememberChk.checked) {
           const raw = new Uint8Array(await crypto.subtle.exportKey("raw", key));
@@ -200,6 +188,20 @@
         input.select();
       }
     });
+
+    await manifestPromise;
+
+    try {
+      const saved = localStorage.getItem(KEY_STORAGE);
+      if (saved) {
+        const raw = b64ToBytes(saved);
+        const imported = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, true, ["decrypt"]);
+        await launchWithKey(imported);
+        return;
+      }
+    } catch {
+      try { localStorage.removeItem(KEY_STORAGE); } catch {}
+    }
   }
 
   bootstrap().catch(err => {
